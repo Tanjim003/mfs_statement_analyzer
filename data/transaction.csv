@@ -1,0 +1,36 @@
+text,category
+Pizza Hut,Food
+Burger Restaurant,Food
+Coffee House,Food
+Kacchi Restaurant,Food
+Food Court,Food
+Shwapno,Groceries
+Agora Supermarket,Groceries
+Meena Bazar,Groceries
+Grocery Store,Groceries
+Supermarket,Groceries
+Uber,Transport
+Pathao,Transport
+CNG Service,Transport
+Bus Ticket,Transport
+Transport Service,Transport
+Daraz,Shopping
+Clothing Store,Shopping
+Fashion House,Shopping
+Electronics Store,Shopping
+Mobile Shop,Shopping
+Apollo Hospital,Healthcare
+Popular Pharmacy,Healthcare
+Medicine Store,Healthcare
+City Hospital,Healthcare
+Pharmacy,Healthcare
+Netflix,Entertainment
+Movie Theatre,Entertainment
+Spotify,Entertainment
+Cinema Hall,Entertainment
+Gaming Store,Entertainment
+DESCO,Bills
+DPDC,Bills
+Internet Bill,Bills
+Electricity Bill,Bills
+Water Bill,Bills

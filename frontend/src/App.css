@@ -496,3 +496,10 @@ h2 { font-size: 18px; font-weight: 700; }
   border: 0;
   border-radius: 10px;
 }
+/* The longer name needs room on small phones: keep it on one line and hide the
+   "Private" label text (icon stays) below 380px. */
+.brand { white-space: nowrap; }
+@media (max-width: 380px) {
+  .brand { font-size: 18px; }
+  .privacy-pill { font-size: 0; gap: 0; }
+}

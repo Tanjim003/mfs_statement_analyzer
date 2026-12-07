@@ -25,7 +25,7 @@ type Screen = 'Home' | 'Upload' | 'Activity' | 'Insights'
 type InsightsModule = typeof import('./Insights')
 
 // App name shown in the header. Also update <title> in index.html.
-const APP_NAME = 'Hisab'
+const APP_NAME = 'Statement Analyzer'
 
 const navigation: { label: Screen; icon: typeof Home }[] = [
   { label: 'Home', icon: Home },

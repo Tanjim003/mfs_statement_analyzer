@@ -1,23 +1,31 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
   color: #1d2c25;
   background: #f7f8f5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-optical-sizing: auto;
-  font-weight: 400;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  --text: #1d2c25;
+  --muted: #66746b;
   --green: #164d39;
   --deep-green: #123e30;
-  --muted: #829087;
-  --border: #e8ece7;
+  --green-text: #2f7250;
+  --green-soft: #eaf4ec;
+  --orange: #b0683f;
+  --orange-soft: #fbf0e9;
+  --border: #e3e8e2;
+  --divider: #eef1ed;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 360px; min-height: 100vh; }
+body { margin: 0; min-width: 320px; }
 button, a { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible { outline: 3px solid #91c7a8; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #91c7a8; outline-offset: 2px; }

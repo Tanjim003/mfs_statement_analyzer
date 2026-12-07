@@ -1,70 +1,150 @@
-import { useState, type ReactNode } from 'react'
+import axios from 'axios'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
-  Bell,
   ChartNoAxesCombined,
-  ChevronRight,
-  CircleHelp,
+  CircleCheck,
   Clock3,
+  Eye,
+  EyeOff,
   FileText,
   Home,
-  Plus,
-  Search,
-  Settings,
   ShieldCheck,
-  Sparkles,
   Upload,
   Wallet,
 } from 'lucide-react'
 import './App.css'
+import { ErrorBoundary } from './ErrorBoundary'
+import { displayDate, formatMoney, money, toMinorUnits } from './format'
+import type { AnalyzeResponse, StatementSummary, TransactionResponse } from './types'
 
-type Screen = 'Home' | 'Upload' | 'Activity' | 'Insights' | 'Settings'
+type Screen = 'Home' | 'Upload' | 'Activity' | 'Insights'
+
+type InsightsModule = typeof import('./Insights')
+
+// App name shown in the header. Also update <title> in index.html.
+const APP_NAME = 'Hisab'
 
 const navigation: { label: Screen; icon: typeof Home }[] = [
   { label: 'Home', icon: Home },
   { label: 'Upload', icon: Upload },
   { label: 'Activity', icon: Clock3 },
   { label: 'Insights', icon: ChartNoAxesCombined },
-  { label: 'Settings', icon: Settings },
 ]
 
-const transactions = [
-  { name: 'Grocery & essentials', detail: 'bKash · Today, 10:42 AM', amount: '৳ 2,450', icon: 'G', tone: 'mint', kind: 'out' },
-  { name: 'Salary received', detail: 'Bank transfer · Yesterday', amount: '৳ 42,000', icon: '↙', tone: 'green', kind: 'in' },
-  { name: 'Ride share', detail: 'Nagad · 24 May, 8:16 PM', amount: '৳ 380', icon: 'R', tone: 'peach', kind: 'out' },
-]
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/+$/, '')
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+const SAFE_API_ERRORS = new Set([
+  'The uploaded file is empty.',
+  'The uploaded file is too large. The maximum size is 5 MB.',
+  'The uploaded file is not a valid PDF.',
+  'This PDF is password-protected. Please enter its password.',
+  'The PDF password is incorrect.',
+  'No readable text was found in this PDF. Scanned statements are not supported.',
+  "We couldn't read the transactions in this statement. The format may not be supported yet.",
+  'No transactions were found in this PDF. Please upload a bKash statement.',
+])
+
+/** Group consecutive transactions that share a date, keeping statement order. */
+function groupByDate(transactions: TransactionResponse[]) {
+  const groups: { date: string; items: TransactionResponse[] }[] = []
+  for (const transaction of transactions) {
+    const last = groups.at(-1)
+    if (last && last.date === transaction.date) {
+      last.items.push(transaction)
+    } else {
+      groups.push({ date: transaction.date, items: [transaction] })
+    }
+  }
+  return groups
+}
+
+function getUploadError(error: unknown): string {
+  if (axios.isAxiosError<{ detail?: unknown }>(error)) {
+    const detail = error.response?.data?.detail
+    if (typeof detail === 'string' && SAFE_API_ERRORS.has(detail)) {
+      return detail
+    }
+
+    if (!error.response) {
+      return 'Could not reach the analysis server. Make sure the backend is running and try again.'
+    }
+  }
+
+  return 'The statement could not be analyzed. Please check the PDF and try again.'
+}
 
 function App() {
   const [screen, setScreen] = useState<Screen>('Home')
+  const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null)
+  const [justAnalyzed, setJustAnalyzed] = useState(false)
+  const [resetKey, setResetKey] = useState(0)
+  const transactions = analysis?.transactions ?? null
+
+  function goTo(next: Screen) {
+    setScreen(next)
+    setJustAnalyzed(false)
+    window.scrollTo({ top: 0 })
+  }
+
+  function handleAnalyzed(result: AnalyzeResponse) {
+    setAnalysis(result)
+    goTo('Activity')
+    setJustAnalyzed(true) // show the success banner on Activity
+  }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#home" onClick={() => setScreen('Home')} aria-label="Ledgerly home">
-          <span className="brand-mark"><Wallet size={19} strokeWidth={2.4} /></span>
-          <span>ledgerly<span className="brand-period">.</span></span>
-        </a>
-        <div className="topbar-actions">
-          <span className="privacy-pill"><ShieldCheck size={14} /> Private by design</span>
-          <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><i /></button>
-          <button className="avatar" aria-label="Your profile">T</button>
-        </div>
+        <button className="brand" onClick={() => goTo('Home')} aria-label={`${APP_NAME} home`}>
+          <span className="brand-mark"><Wallet size={18} strokeWidth={2.4} /></span>
+          {APP_NAME}
+        </button>
+        <span className="privacy-pill"><ShieldCheck size={16} /> Private</span>
       </header>
 
       <main className="main-content">
-        {screen === 'Home' && <HomeScreen onUpload={() => setScreen('Upload')} onActivity={() => setScreen('Activity')} />}
-        {screen === 'Upload' && <UploadScreen />}
-        {screen === 'Activity' && <ActivityScreen />}
-        {screen === 'Insights' && <PlaceholderScreen title="Your insights" description="A clearer picture of your money is on its way." icon={<ChartNoAxesCombined size={23} />} />}
-        {screen === 'Settings' && <PlaceholderScreen title="Your preferences" description="Manage providers, privacy and app preferences here." icon={<Settings size={23} />} />}
+        <ErrorBoundary key={`${screen}-${resetKey}`} onReset={() => setResetKey((k) => k + 1)}>
+        {screen === 'Home' && (
+          <HomeScreen
+            transactions={transactions}
+            summary={analysis?.summary ?? null}
+            onUpload={() => goTo('Upload')}
+            onActivity={() => goTo('Activity')}
+            onInsights={() => goTo('Insights')}
+          />
+        )}
+        {screen === 'Upload' && <UploadScreen onAnalyzed={handleAnalyzed} />}
+        {screen === 'Activity' && (
+          <ActivityScreen
+            transactions={transactions}
+            banner={justAnalyzed && analysis ? (
+              <div className="success-banner" role="status">
+                <CircleCheck size={22} />
+                <span><b>Statement analyzed</b>{analysis.transactions.length} transactions found</span>
+                <button onClick={() => goTo('Insights')}>See insights <ArrowRight size={16} /></button>
+              </div>
+            ) : null}
+            onUpload={() => goTo('Upload')}
+          />
+        )}
+        {screen === 'Insights' && (analysis
+          ? <LazyInsights summary={analysis.summary} />
+          : <div className="page"><div className="page-title"><h1>Insights</h1></div><EmptyState text="Analyze a statement to see where your money goes, your top places and spending trends." onUpload={() => goTo('Upload')} /></div>)}
+        </ErrorBoundary>
       </main>
 
       <nav className="bottom-nav" aria-label="Main navigation">
         {navigation.map(({ label, icon: Icon }) => (
-          <button key={label} className={`nav-item ${screen === label ? 'active' : ''}`} onClick={() => setScreen(label)} aria-current={screen === label ? 'page' : undefined}>
-            <Icon size={20} strokeWidth={screen === label ? 2.25 : 1.8} />
+          <button
+            key={label}
+            className={`nav-item ${screen === label ? 'active' : ''}`}
+            onClick={() => goTo(label)}
+            aria-current={screen === label ? 'page' : undefined}
+          >
+            <Icon size={22} strokeWidth={screen === label ? 2.3 : 1.9} />
             <span>{label}</span>
           </button>
         ))}
@@ -73,55 +153,334 @@ function App() {
   )
 }
 
-function HomeScreen({ onUpload, onActivity }: { onUpload: () => void; onActivity: () => void }) {
+function HomeScreen({
+  transactions,
+  summary,
+  onUpload,
+  onActivity,
+  onInsights,
+}: {
+  transactions: TransactionResponse[] | null
+  summary: StatementSummary | null
+  onUpload: () => void
+  onActivity: () => void
+  onInsights: () => void
+}) {
+  if (!transactions || !summary) {
+    return (
+      <div className="page">
+        <section className="hero-card">
+          <span className="hero-icon"><FileText size={26} /></span>
+          <h1>See where your money goes</h1>
+          <p>Upload a bKash statement PDF and get a simple breakdown of what came in and what went out.</p>
+          <button className="primary-button" onClick={onUpload}>
+            Analyze a statement <ArrowRight size={18} />
+          </button>
+        </section>
+        <ul className="trust-list">
+          <li><ShieldCheck size={18} /> Processed in memory, never stored</li>
+          <li><ShieldCheck size={18} /> Phone numbers and IDs are removed</li>
+        </ul>
+      </div>
+    )
+  }
+
+  const recent = transactions.slice(0, 5)
+  const net = toMinorUnits(summary.net)
+  const topCategory = summary.spending_by_category[0]
+
   return (
-    <div className="page home-page">
-      <section className="welcome-row">
-        <div><p className="eyebrow">MONDAY, 26 MAY 2025</p><h1>Good morning, Tonmoy <span className="wave">✳</span></h1><p className="welcome-copy">Here’s how your money is moving.</p></div>
-        <button className="period-select">This month <ChevronRight size={15} /></button>
+    <div className="page">
+      <section className="net-card" aria-label="Balance and net cash flow">
+        {summary.closing_balance !== null ? (
+          <>
+            <span className="net-label">Balance at end of statement</span>
+            <strong className="net-value">{money(summary.closing_balance)}</strong>
+            <span className="net-meta">Net {net > 0n ? '+' : ''}{formatMoney(net)} · {transactions.length} transactions</span>
+          </>
+        ) : (
+          <>
+            <span className="net-label">Net for this statement</span>
+            <strong className="net-value">{formatMoney(net)}</strong>
+            <span className="net-meta">{transactions.length} transactions</span>
+          </>
+        )}
       </section>
 
-      <section className="summary-grid" aria-label="Monthly financial overview">
-        <article className="balance-card">
-          <div className="balance-card-top"><span className="card-label">NET CASH FLOW</span><span className="balance-icon"><Wallet size={17} /></span></div>
-          <div className="balance-value">৳ 28,420<span>.00</span></div>
-          <div className="balance-foot"><span className="trend-chip"><ArrowUpRight size={14} /> 12.8%</span><span>vs. last month</span><span className="sparkline" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/></span></div>
-        </article>
-        <article className="stat-card inflow-card"><div className="stat-heading"><span className="stat-icon inflow-icon"><ArrowDownLeft size={17} /></span><span className="card-label">TOTAL INFLOW</span></div><strong>৳ 52,800</strong><span className="stat-note">Across 2 providers</span></article>
-        <article className="stat-card outflow-card"><div className="stat-heading"><span className="stat-icon outflow-icon"><ArrowUpRight size={17} /></span><span className="card-label">TOTAL OUTFLOW</span></div><strong>৳ 24,380</strong><span className="stat-note">Across 36 transactions</span></article>
-      </section>
-
-      <section className="content-grid">
-        <div className="primary-column">
-          <div className="section-heading"><div><p className="eyebrow">YOUR MONEY, AT A GLANCE</p><h2>Recent activity</h2></div><button className="text-action" onClick={onActivity}>See all <ArrowRight size={15} /></button></div>
-          <div className="activity-card">
-            {transactions.map((transaction, index) => <TransactionRow key={transaction.name} transaction={transaction} last={index === transactions.length - 1} />)}
-          </div>
+      <section className="stat-row" aria-label="Money in and out">
+        <div className="stat-card">
+          <span className="stat-label"><ArrowDownLeft size={18} className="in" /> Money in</span>
+          <strong>{money(summary.total_in)}</strong>
         </div>
-        <aside className="side-column">
-          <div className="upload-card"><div className="upload-illustration"><span className="upload-orbit orbit-one"/><span className="upload-orbit orbit-two"/><FileText size={27} /></div><p className="eyebrow">READY WHEN YOU ARE</p><h3>Make sense of your statement</h3><p className="upload-copy">Upload a PDF and get a clear view of where your money goes.</p><button className="primary-button" onClick={onUpload}><Plus size={17} /> Analyze a statement <ArrowRight size={16} /></button><div className="upload-trust"><ShieldCheck size={14} /> Your file is never stored</div></div>
-          <div className="analysis-card"><div className="analysis-icon"><Sparkles size={17} /></div><div><span className="card-label">LATEST ANALYSIS</span><strong>May statement</strong><span className="analysis-meta">Analyzed 2 days ago · 42 transactions</span></div><ChevronRight className="analysis-chevron" size={18} /></div>
-        </aside>
+        <div className="stat-card">
+          <span className="stat-label"><ArrowUpRight size={18} className="out" /> Money out</span>
+          <strong>{money(summary.total_out)}</strong>
+          <span className="stat-note">incl. fees</span>
+        </div>
       </section>
-      <footer className="page-footer"><span><ShieldCheck size={14} /> Your finances stay yours.</span><span>Supports bKash, Nagad & more <span className="footer-dot">·</span> <button onClick={() => {}}>How it works <ArrowRight size={12} /></button></span></footer>
+
+      {topCategory && (
+        <button className="insight-teaser" onClick={onInsights}>
+          <ChartNoAxesCombined size={22} />
+          <span className="teaser-text"><span>Most spending: <b>{topCategory.category}</b> ({Math.round(topCategory.share)}%)</span><small>See all insights</small></span>
+          <ArrowRight size={18} />
+        </button>
+      )}
+
+      <section>
+        <div className="section-heading">
+          <h2>Recent</h2>
+          <button className="text-action" onClick={onActivity}>See all <ArrowRight size={16} /></button>
+        </div>
+        <ul className="txn-list">
+          {recent.map((transaction, index) => (
+            <TransactionRow key={index} transaction={transaction} showDate />
+          ))}
+        </ul>
+      </section>
+
+      <button className="secondary-button" onClick={onUpload}>
+        <Upload size={18} /> Analyze another statement
+      </button>
     </div>
   )
 }
 
-function TransactionRow({ transaction, last }: { transaction: (typeof transactions)[number]; last: boolean }) {
-  return <div className={`transaction-row ${last ? 'last' : ''}`}><span className={`merchant-icon ${transaction.tone}`}>{transaction.icon}</span><div className="transaction-info"><strong>{transaction.name}</strong><span>{transaction.detail}</span></div><div className="transaction-amount"><strong className={transaction.kind === 'in' ? 'positive' : ''}>{transaction.kind === 'in' ? '+' : '−'}{transaction.amount}</strong><span>{transaction.kind === 'in' ? 'Income' : 'Expense'}</span></div></div>
+function TransactionRow({ transaction, showDate = false }: { transaction: TransactionResponse; showDate?: boolean }) {
+  const amount = toMinorUnits(transaction.amount)
+  const fee = toMinorUnits(transaction.fee)
+  const balance = transaction.balance === null ? null : toMinorUnits(transaction.balance)
+  const isIncome = amount > 0n
+  const Icon = isIncome ? ArrowDownLeft : ArrowUpRight
+  const title = transaction.description || transaction.transaction_type
+  const meta = [
+    showDate ? displayDate(transaction.date) : transaction.time,
+    transaction.category,
+    fee > 0n ? `Fee ${formatMoney(fee)}` : null,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <li className="txn">
+      <span className={`txn-icon ${isIncome ? 'in' : 'out'}`} aria-hidden="true"><Icon size={18} /></span>
+      <div className="txn-main">
+        <span className="txn-title">{title}</span>
+        <span className="txn-meta">{meta}</span>
+      </div>
+      <div className="txn-side">
+        <span className={`txn-amount ${isIncome ? 'in' : ''}`}>
+          {isIncome ? '+' : amount < 0n ? '−' : ''}{formatMoney(amount < 0n ? -amount : amount)}
+        </span>
+        {balance !== null && <span className="txn-balance">Bal {formatMoney(balance)}</span>}
+      </div>
+    </li>
+  )
 }
 
-function UploadScreen() {
-  return <div className="page secondary-page"><div className="page-title"><p className="eyebrow">PRIVATE, SIMPLE, SECURE</p><h1>Analyze a statement</h1><p>Choose your provider and upload a statement PDF to get started.</p></div><div className="upload-flow-card"><div className="step-label"><span>01</span> Select your provider</div><div className="provider-options"><button className="provider-option selected"><span className="provider-logo bkash">b</span><span>bKash</span><span className="radio-dot" /></button><button className="provider-option"><span className="provider-logo nagad">N</span><span>Nagad</span><span className="radio-dot" /></button><button className="provider-option"><span className="provider-logo bank">B</span><span>Bank PDF</span><span className="radio-dot" /></button></div><div className="step-label upload-step"><span>02</span> Add your statement</div><button className="dropzone"><span className="drop-icon"><Upload size={21} /></span><strong>Tap to choose a PDF</strong><span>or drop it here · Maximum file size 20 MB</span></button><div className="secure-note"><ShieldCheck size={15} /> Your statement is analyzed in memory and never stored.</div></div></div>
+function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) => void }) {
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function selectFile(file: File | undefined) {
+    if (!file) return
+    setSelectedFile(file)
+    setError(null)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedFile) return
+
+    if (!selectedFile.name.toLowerCase().endsWith('.pdf')) {
+      setError('Please choose a PDF file.')
+      return
+    }
+    if (selectedFile.size > MAX_UPLOAD_BYTES) {
+      setError('The uploaded file is too large. The maximum size is 5 MB.')
+      return
+    }
+
+    setError(null)
+    setIsSubmitting(true)
+    const formData = new FormData()
+    formData.append('file', selectedFile, 'statement.pdf')
+    if (password !== '') {
+      formData.append('password', password)
+    }
+
+    let result: AnalyzeResponse | null = null
+    try {
+      const response = await axios.post<AnalyzeResponse>(
+        `${API_BASE_URL}/api/v1/statements/analyze`,
+        formData,
+      )
+      result = response.data
+    } catch (requestError: unknown) {
+      setError(getUploadError(requestError))
+    } finally {
+      setIsSubmitting(false)
+      setSelectedFile(null)
+      setPassword('')
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+    }
+
+    if (result) {
+      onAnalyzed(result)
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    setIsDragging(false)
+    selectFile(event.dataTransfer.files[0])
+  }
+
+  return (
+    <div className="page">
+      <div className="page-title">
+        <h1>Analyze a statement</h1>
+        <p>Choose your bKash statement PDF (max 5 MB).</p>
+      </div>
+      <form className="card upload-form" onSubmit={handleSubmit}>
+        <input
+          ref={fileInput}
+          className="file-input"
+          type="file"
+          accept=".pdf,application/pdf"
+          aria-label="Choose a bKash statement PDF"
+          onChange={(event) => {
+            selectFile(event.currentTarget.files?.[0])
+            event.currentTarget.value = ''
+          }}
+        />
+        <button
+          className={`dropzone ${isDragging ? 'dragging' : ''} ${selectedFile ? 'selected' : ''}`}
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setIsDragging(true)
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          disabled={isSubmitting}
+        >
+          <span className="drop-icon">{selectedFile ? <FileText size={24} /> : <Upload size={24} />}</span>
+          <strong>{selectedFile ? 'PDF selected' : 'Tap to choose a PDF'}</strong>
+          <span>{selectedFile ? 'Tap to choose a different file' : 'or drag it here'}</span>
+        </button>
+
+        <label className="field">
+          <span>PDF password <em>(if it has one)</em></span>
+          <span className="password-input">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              value={password}
+              onChange={(event) => setPassword(event.currentTarget.value)}
+              disabled={isSubmitting}
+            />
+            <button
+              type="button"
+              className="reveal-button"
+              onClick={() => setShowPassword((shown) => !shown)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+            </button>
+          </span>
+        </label>
+
+        {error && <p className="error-box" role="alert">{error}</p>}
+
+        <button className="primary-button" type="submit" disabled={!selectedFile || isSubmitting}>
+          {isSubmitting ? 'Analyzing…' : 'Analyze statement'}
+        </button>
+        <p className="fine-print"><ShieldCheck size={16} /> The file and password are only used for this request and are not stored.</p>
+      </form>
+    </div>
+  )
 }
 
-function ActivityScreen() {
-  return <div className="page secondary-page"><div className="page-title"><p className="eyebrow">YOUR MONEY, AT A GLANCE</p><h1>Activity</h1><p>Transactions from your latest statement analysis.</p></div><div className="activity-toolbar"><div className="search-field"><Search size={17} /><span>Search transactions</span></div><button className="filter-button">All activity <ChevronRight size={15} /></button></div><div className="activity-card full-activity">{transactions.map((transaction, index) => <TransactionRow key={transaction.name} transaction={transaction} last={index === transactions.length - 1} />)}</div></div>
+function ActivityScreen({ transactions, banner, onUpload }: { transactions: TransactionResponse[] | null; banner: ReactNode; onUpload: () => void }) {
+  if (!transactions?.length) {
+    return (
+      <div className="page">
+        <div className="page-title"><h1>Activity</h1></div>
+        <EmptyState text="No statement analyzed yet." onUpload={onUpload} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="page">
+      {banner}
+      <div className="page-title">
+        <h1>Activity</h1>
+        <p>{transactions.length} transactions</p>
+      </div>
+      {groupByDate(transactions).map((group, groupIndex) => (
+        <section key={groupIndex} className="date-group">
+          <h2 className="date-heading">{displayDate(group.date)}</h2>
+          <ul className="txn-list">
+            {group.items.map((transaction, index) => (
+              <TransactionRow key={index} transaction={transaction} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
 }
 
-function PlaceholderScreen({ title, description, icon }: { title: string; description: string; icon: ReactNode }) {
-  return <div className="page secondary-page"><div className="page-title"><p className="eyebrow">LEDGERLY</p><h1>{title}</h1><p>{description}</p></div><div className="coming-card"><span className="coming-icon">{icon}</span><h2>A little more clarity, soon.</h2><p>This space will fill in as you analyze your statements.</p><div className="coming-badge"><CircleHelp size={14} /> Your data stays on this device</div></div></div>
+/**
+ * Loads the Insights screen (and its chart library) on first visit, keeping it
+ * out of the initial download. If loading fails (flaky mobile network, or the
+ * dev server re-bundling) we show a retry button instead of a blank page.
+ */
+function LazyInsights({ summary }: { summary: StatementSummary }) {
+  const [module, setModule] = useState<InsightsModule | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    import('./Insights')
+      .then((loaded) => { if (active) setModule(loaded) })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [attempt])
+
+  if (module) return <module.InsightsScreen summary={summary} />
+  if (failed) {
+    return (
+      <div className="card empty-card" role="alert">
+        <h2>Couldn't load insights</h2>
+        <p>Check your connection and try again. Your statement is still here.</p>
+        <button className="primary-button" onClick={() => { setFailed(false); setAttempt((n) => n + 1) }}>Try again</button>
+      </div>
+    )
+  }
+  return <p className="loading">Loading insights…</p>
+}
+
+function EmptyState({ text, onUpload }: { text: string; onUpload: () => void }) {
+  return (
+    <div className="card empty-card">
+      <p>{text}</p>
+      <button className="primary-button" onClick={onUpload}>Analyze a statement <ArrowRight size={18} /></button>
+    </div>
+  )
 }
 
 export default App

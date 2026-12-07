@@ -34,9 +34,12 @@ const navigation: { label: Screen; icon: typeof Home }[] = [
   { label: 'Insights', icon: ChartNoAxesCombined },
 ]
 
-// Empty = same origin (/api via the Vite dev proxy). Set VITE_API_BASE_URL when
-// the backend is hosted on a different domain.
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+// Development: always same origin (/api is forwarded by the Vite dev proxy), so the
+// app works from a phone on the same Wi-Fi whatever is in the environment.
+// Production build: set VITE_API_BASE_URL if the backend is on another domain.
+const API_BASE_URL = import.meta.env.DEV
+  ? ''
+  : (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 const SAFE_API_ERRORS = new Set([
   'The uploaded file is empty.',

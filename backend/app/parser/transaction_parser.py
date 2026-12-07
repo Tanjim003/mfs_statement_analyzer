@@ -194,14 +194,19 @@ def parse_transaction(
 def map_amounts(
         transaction_type:str,
         amounts: list[Decimal]
-) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+) -> tuple[Decimal, Decimal, Decimal, Decimal | None]:
     amount_out = Decimal("0")
     amount_in = Decimal("0")
     charge = Decimal("0")
-    balance = Decimal("0")
+    balance: Decimal | None = None  # unknown until found; never a fake 0
 
     if not amounts:
         return amount_out, amount_in, charge, balance
+
+    # Statements may print debits or fees with a minus sign (e.g. "-9.99").
+    # Direction comes from the transaction type, so store magnitudes only.
+    # The balance (last value) keeps its sign.
+    amounts = [abs(value) for value in amounts[:-1]] + [amounts[-1]]
 
     if transaction_type in {
         "Cash In",

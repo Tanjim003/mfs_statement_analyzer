@@ -1,0 +1,41 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Never attach a real statement, a screenshot of one, transaction details, phone numbers or passwords.**
+        Issues are public. To describe a parsing problem, use the masked layout tool instead
+        (`backend/scripts/inspect_layout.py`; see CONTRIBUTING.md), which replaces every digit and letter.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - PDF parsing / wrong transactions
+        - Categories / insights
+        - Upload or error message
+        - UI / mobile layout
+        - Deployment / Docker
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: masked-layout
+    attributes:
+      label: Masked statement layout (for parsing bugs)
+      description: Output of `inspect_layout.py`. It contains no personal data.
+      render: text
+  - type: input
+    id: environment
+    attributes:
+      label: Browser / device (for UI bugs)
+      placeholder: e.g. Chrome 140 on Android, Safari on iPhone 15

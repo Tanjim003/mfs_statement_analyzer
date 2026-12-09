@@ -1,0 +1,18 @@
+# Render Blueprint: one free web service built from ./Dockerfile.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: statement-analyzer
+    runtime: docker
+    plan: free
+    region: singapore          # closest Render region to Bangladesh; can't be changed later
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health   # Render only routes traffic to a new deploy once this answers 2xx
+    branch: main
+    # Continuous deployment gated by CI: a push to main deploys only after every
+    # GitHub check (.github/workflows/ci.yml) has passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: API_DOCS_ENABLED
+        value: "false"

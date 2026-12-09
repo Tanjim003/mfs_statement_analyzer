@@ -19,3 +19,19 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# AI assistant instructions, prompts and local notes: never published
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+AGENTS.md
+GEMINI.md
+copilot-instructions.md
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.cursor/
+.cursorrules
+.windsurfrules
+.aider*
+docs/

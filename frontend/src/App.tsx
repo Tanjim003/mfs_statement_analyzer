@@ -11,6 +11,7 @@ import {
   EyeOff,
   FileText,
   Home,
+  Info,
   ShieldCheck,
   Upload,
   Wallet,
@@ -66,6 +67,12 @@ function groupByDate(transactions: TransactionResponse[]) {
   }
   return groups
 }
+
+// Errors that mean "you need the right password": the hint opens by itself.
+const PASSWORD_ERRORS = new Set([
+  'This PDF is password-protected. Please enter its password.',
+  'The PDF password is incorrect.',
+])
 
 function getUploadError(error: unknown): string {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
@@ -287,6 +294,7 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showPasswordHint, setShowPasswordHint] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -326,7 +334,11 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
       )
       result = response.data
     } catch (requestError: unknown) {
-      setError(getUploadError(requestError))
+      const message = getUploadError(requestError)
+      setError(message)
+      if (PASSWORD_ERRORS.has(message)) {
+        setShowPasswordHint(true)
+      }
     } finally {
       setIsSubmitting(false)
       setSelectedFile(null)
@@ -382,10 +394,31 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
           <span>{selectedFile ? 'Tap to choose a different file' : 'or drag it here'}</span>
         </button>
 
-        <label className="field">
-          <span>PDF password <em>(if it has one)</em></span>
+        <div className="field">
+          <span className="field-label-row">
+            <label htmlFor="pdf-password">PDF password <em>(if it has one)</em></label>
+            <button
+              type="button"
+              className="hint-button"
+              onClick={() => setShowPasswordHint((shown) => !shown)}
+              aria-expanded={showPasswordHint}
+              aria-controls="password-hint"
+            >
+              <Info size={16} /> Which password?
+            </button>
+          </span>
+          {showPasswordHint && (
+            <div id="password-hint" className="hint-bubble" role="note">
+              <p>
+                bKash locks your statement PDF with a password. It's your <strong>bKash account
+                number</strong>: the phone number you opened the account with, like <strong>01XXXXXXXXX</strong>.
+              </p>
+              <p className="hint-bubble-note">It's only used to open the file. It isn't stored.</p>
+            </div>
+          )}
           <span className="password-input">
             <input
+              id="pdf-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="off"
               autoCapitalize="off"
@@ -405,7 +438,7 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
               {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
           </span>
-        </label>
+        </div>
 
         {error && <p className="error-box" role="alert">{error}</p>}
 

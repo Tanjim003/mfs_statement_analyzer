@@ -50,6 +50,7 @@ const SAFE_API_ERRORS = new Set([
   'No readable text was found in this PDF. Scanned statements are not supported.',
   "We couldn't read the transactions in this statement. The format may not be supported yet.",
   'No transactions were found in this PDF. Please upload a bKash statement.',
+  'The server is busy analyzing other statements. Please try again in a moment.',
 ])
 
 /** Group consecutive transactions that share a date, keeping statement order. */

@@ -1,9 +1,9 @@
 import logging
 
+import anyio
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
-from fastapi.concurrency import run_in_threadpool
 
-from app.config import MAX_UPLOAD_BYTES
+from app.config import MAX_QUEUED_PARSES, MAX_UPLOAD_BYTES
 from app.middleware.body_size_limit import TOO_LARGE_MESSAGE
 from app.models.transaction import (
     AnalyzeResponse,
@@ -40,6 +40,22 @@ UNREADABLE_STATEMENT_MESSAGE = (
 NO_TRANSACTIONS_MESSAGE = (
     "No transactions were found in this PDF. Please upload a bKash statement."
 )
+BUSY_MESSAGE = (
+    "The server is busy analyzing other statements. Please try again in a moment."
+)
+
+# Exactly one PDF is parsed at a time, because PyMuPDF is not thread-safe
+# (see MAX_QUEUED_PARSES). A CapacityLimiter, not a threading.Lock: requests
+# waiting for their turn wait in the event loop without holding a worker
+# thread, so the thread pool stays free for other work (e.g. /health).
+# Think: a Semaphore(1) guarding a non-thread-safe library in Java.
+_parse_limiter = anyio.CapacityLimiter(1)
+
+# Uploads currently parsing or waiting to parse. Only touched on the event loop
+# thread, so "check, then increment" with no await in between is atomic.
+# (The limiter's own statistics can't be used for this check: a burst of
+# requests all read them before any has started waiting.)
+_parses_in_flight = 0
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
@@ -64,11 +80,24 @@ async def analyze_statement(
     if len(file_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=TOO_LARGE_MESSAGE)
 
-    # PDF decryption and parsing are CPU work. Running them here, directly in
-    # the async function, would block the event loop: every other request
-    # would wait until this statement was parsed. run_in_threadpool hands the
-    # work to a worker thread and lets the event loop keep serving.
-    return await run_in_threadpool(_analyze_pdf, file_bytes, password)
+    # One parsing + MAX_QUEUED_PARSES waiting. Beyond that, say "busy" now
+    # rather than hold yet another upload in memory.
+    global _parses_in_flight
+    if _parses_in_flight >= 1 + MAX_QUEUED_PARSES:
+        raise HTTPException(
+            status_code=503, detail=BUSY_MESSAGE, headers={"Retry-After": "5"}
+        )
+    _parses_in_flight += 1
+    try:
+        # PDF decryption and parsing are CPU work. Running them directly in
+        # this async function would block the event loop, so every other
+        # request would wait. They run in a worker thread instead, one
+        # statement at a time.
+        return await anyio.to_thread.run_sync(
+            _analyze_pdf, file_bytes, password, limiter=_parse_limiter
+        )
+    finally:
+        _parses_in_flight -= 1
 
 
 def _analyze_pdf(file_bytes: bytes, password: str | None) -> AnalyzeResponse:

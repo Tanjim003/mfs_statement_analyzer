@@ -3,5 +3,5 @@
 # image 800 MB instead of 316 MB. Install for ML work:
 #   pip install -r requirements.txt -r requirements-ml.txt
 scikit-learn==1.9.1
-pandas==3.0.5
+pandas==3.1.2
 joblib==1.6.0

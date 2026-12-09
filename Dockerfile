@@ -2,7 +2,7 @@
 # One image with the API and the built React app. Why: see ARCHITECTURE.md.
 
 # ---------- Stage 1: build the React app (needs Node) ----------
-FROM node:24-slim AS frontend
+FROM node:25-slim AS frontend
 WORKDIR /frontend
 # Dependency manifests first, so `npm ci` stays cached until they change.
 COPY frontend/package.json frontend/package-lock.json ./

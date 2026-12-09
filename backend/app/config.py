@@ -22,3 +22,26 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    """Read a true/false environment variable. Anything else is a startup error."""
+    value = os.getenv(name)
+    if value is None or value.strip() == "":
+        return default
+    normalized = value.strip().lower()
+    if normalized in ("true", "1", "yes"):
+        return True
+    if normalized in ("false", "0", "no"):
+        return False
+    raise ValueError(f"{name} must be true or false")
+
+
+# Swagger UI (/docs, /redoc) and /openapi.json. On for local development; the
+# Docker image turns it off, so the public deployment doesn't advertise the API.
+API_DOCS_ENABLED = _env_flag("API_DOCS_ENABLED", default=True)
+
+# Folder with the built React app (frontend/dist). When set, FastAPI serves it
+# at "/" so the API and the UI share one origin (see ARCHITECTURE.md). Unset in local
+# development, where Vite serves the UI.
+STATIC_DIR = os.getenv("STATIC_DIR") or None

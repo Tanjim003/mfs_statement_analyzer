@@ -1,0 +1,28 @@
+# Everything here stays out of the Docker build context (and so out of the image).
+
+# Big or machine-specific: the image builds its own
+**/node_modules
+**/dist
+.venv
+**/__pycache__
+**/.pytest_cache
+**/.DS_Store
+.git
+
+# Private: financial data and secrets must never enter an image
+**/*.pdf
+**/.env
+**/.env.*
+
+# Local-only docs and tooling
+docs
+.claude
+CLAUDE.md
+copilot-instructions.md
+
+# Not needed at runtime
+backend/tests
+backend/data
+backend/scripts
+backend/requirements-dev.txt
+backend/requirements-ml.txt

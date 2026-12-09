@@ -1,6 +1,7 @@
 import logging
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.config import MAX_UPLOAD_BYTES
 from app.middleware.body_size_limit import TOO_LARGE_MESSAGE
@@ -43,9 +44,13 @@ NO_TRANSACTIONS_MESSAGE = (
 
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_statement(
+    response: Response,
     file: UploadFile = File(...),
     password: str | None = Form(default=None),
 ) -> AnalyzeResponse:
+    # The response holds a person's transactions: browsers and proxies must
+    # not keep a copy.
+    response.headers["Cache-Control"] = "no-store"
     try:
         # Read at most one byte past the limit: enough to detect "too big"
         # without loading an arbitrarily large file into memory.
@@ -59,6 +64,14 @@ async def analyze_statement(
     if len(file_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=TOO_LARGE_MESSAGE)
 
+    # PDF decryption and parsing are CPU work. Running them here, directly in
+    # the async function, would block the event loop: every other request
+    # would wait until this statement was parsed. run_in_threadpool hands the
+    # work to a worker thread and lets the event loop keep serving.
+    return await run_in_threadpool(_analyze_pdf, file_bytes, password)
+
+
+def _analyze_pdf(file_bytes: bytes, password: str | None) -> AnalyzeResponse:
     if not looks_like_pdf(file_bytes):
         raise HTTPException(status_code=400, detail=INVALID_PDF_MESSAGE)
 

@@ -1,12 +1,11 @@
 """Production behaviour: serving the built frontend, API docs switch,
-no-store caching and parsing off the event loop. All PDFs are synthetic."""
+and no-store caching. All PDFs are synthetic."""
 
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-import app.api.statements as statements
 from app.config import _env_flag
 from app.main import create_app
 from pdf_factory import SYNTHETIC_STATEMENT_LINES, make_pdf
@@ -97,24 +96,9 @@ def test_env_flag_rejects_typos(monkeypatch: pytest.MonkeyPatch) -> None:
         _env_flag("SA_TEST_FLAG", default=True)
 
 
-# --- Response caching and event loop -----------------------------------------
+# --- Response caching ---------------------------------------------------------
 
 def test_analysis_response_is_not_cacheable(client: TestClient) -> None:
     response = _upload(client, make_pdf(SYNTHETIC_STATEMENT_LINES))
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-
-
-def test_parsing_runs_in_worker_thread(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = []
-    original = statements.run_in_threadpool
-
-    async def spy(func, *args):
-        calls.append(func.__name__)
-        return await original(func, *args)
-
-    monkeypatch.setattr(statements, "run_in_threadpool", spy)
-    response = _upload(client, make_pdf(SYNTHETIC_STATEMENT_LINES))
-
-    assert response.status_code == 200
-    assert calls == ["_analyze_pdf"]

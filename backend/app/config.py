@@ -9,6 +9,13 @@ import os
 # Largest PDF we accept. Real bKash statements are typically well under 1 MB.
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MiB
 
+# PDF parsing runs one statement at a time. PyMuPDF (MuPDF) is not thread-safe:
+# parsing two PDFs in parallel threads can return wrong data or crash the
+# process. Uploads that arrive while one is being parsed wait in a short queue;
+# beyond that the API answers 503 "busy" instead of piling up uploads in RAM
+# (each waiting upload holds up to 5 MB, and the free host has 512 MB).
+MAX_QUEUED_PARSES = 4
+
 # A multipart request is the file plus boundaries, part headers and the
 # password field. 64 KiB of headroom covers that overhead comfortably.
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024

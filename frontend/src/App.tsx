@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import './App.css'
 import { ErrorBoundary } from './ErrorBoundary'
+import posthog from './posthog'
 import { displayDate, formatMoney, money, toMinorUnits } from './format'
 import type { AnalyzeResponse, StatementSummary, TransactionResponse } from './types'
 
@@ -97,6 +98,7 @@ function App() {
   const transactions = analysis?.transactions ?? null
 
   function goTo(next: Screen) {
+    posthog.capture('screen_viewed', { screen: next, previous_screen: screen })
     setScreen(next)
     setJustAnalyzed(false)
     window.scrollTo({ top: 0 })
@@ -311,10 +313,13 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
 
     if (!selectedFile.name.toLowerCase().endsWith('.pdf')) {
       setError('Please choose a PDF file.')
+      posthog.capture('statement_analysis_failed', { reason: 'not_a_pdf', has_password: password !== '' })
       return
     }
     if (selectedFile.size > MAX_UPLOAD_BYTES) {
       setError('The uploaded file is too large. The maximum size is 5 MB.')
+      posthog.logger.warn('statement upload rejected: file too large', { file_size_bytes: selectedFile.size, max_bytes: MAX_UPLOAD_BYTES })
+      posthog.capture('statement_analysis_failed', { reason: 'file_too_large', has_password: password !== '', file_size_bytes: selectedFile.size })
       return
     }
 
@@ -333,9 +338,30 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
         formData,
       )
       result = response.data
+      posthog.capture('statement_analyzed', {
+        transaction_count: result.transactions.length,
+        has_password: password !== '',
+        file_size_bytes: selectedFile.size,
+      })
+      posthog.logger.info('statement analysis completed', {
+        transaction_count: result.transactions.length,
+        has_password: password !== '',
+        file_size_bytes: selectedFile.size,
+      })
     } catch (requestError: unknown) {
       const message = getUploadError(requestError)
       setError(message)
+      posthog.capture('statement_analysis_failed', {
+        reason: 'request_failed',
+        error_message: message,
+        has_password: password !== '',
+        http_status: axios.isAxiosError(requestError) ? requestError.response?.status ?? null : null,
+      })
+      posthog.logger.error('statement analysis request failed', {
+        error_message: message,
+        has_password: password !== '',
+        http_status: axios.isAxiosError(requestError) ? requestError.response?.status ?? null : null,
+      })
       if (PASSWORD_ERRORS.has(message)) {
         setShowPasswordHint(true)
       }

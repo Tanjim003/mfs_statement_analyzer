@@ -18,7 +18,7 @@ ARG VITE_PUBLIC_POSTHOG_HOST=""
 RUN npm run build
 
 # ---------- Stage 2: the runtime (needs only Python) ----------
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 # No .pyc files (lets the app run on a read-only filesystem) and unbuffered
 # logs. STATIC_DIR makes FastAPI serve the React build; API docs are off.
 ENV PYTHONDONTWRITEBYTECODE=1 \

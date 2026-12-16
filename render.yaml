@@ -16,3 +16,9 @@ services:
     envVars:
       - key: API_DOCS_ENABLED
         value: "false"
+      # PostHog analytics, read at build time (see Dockerfile). The token is
+      # set in the Render dashboard, not here; unset means analytics is off.
+      - key: VITE_PUBLIC_POSTHOG_PROJECT_TOKEN
+        sync: false
+      - key: VITE_PUBLIC_POSTHOG_HOST
+        value: https://eu.i.posthog.com

@@ -8,6 +8,13 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# PostHog settings. Vite bakes VITE_* values into the JavaScript at build time,
+# and .dockerignore keeps .env out of the image, so they come in as build args.
+# Render passes the service's environment variables as build args. Without
+# them the build still works and analytics is simply off (see src/posthog.ts).
+# The phc_ project token is public by design: it ships in the browser bundle.
+ARG VITE_PUBLIC_POSTHOG_PROJECT_TOKEN=""
+ARG VITE_PUBLIC_POSTHOG_HOST=""
 RUN npm run build
 
 # ---------- Stage 2: the runtime (needs only Python) ----------

@@ -8,14 +8,17 @@ import {
   Bus,
   ChartNoAxesCombined,
   ChevronDown,
+  Clapperboard,
   CircleCheck,
   Clock3,
   Eye,
   EyeOff,
   FileText,
+  GraduationCap,
   HeartPulse,
   Home,
   Info,
+  ReceiptText,
   Send,
   ShieldCheck,
   ShoppingBag,
@@ -80,6 +83,9 @@ const CATEGORY_ICONS: Record<string, typeof Home> = {
   Mobile: Smartphone,
   Transfer: Send,
   'Cash Withdrawal': Banknote,
+  Bills: ReceiptText,
+  Education: GraduationCap,
+  Entertainment: Clapperboard,
 }
 
 /** Group consecutive transactions that share a date, keeping statement order. */

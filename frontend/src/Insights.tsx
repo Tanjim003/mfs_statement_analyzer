@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CalendarDays, Receipt, Store, Tag, TrendingUp } from 'lucide-react'
+import { AmountToggle } from './AmountToggle'
+import { useMoney } from './amounts'
 import type { StatementSummary } from './types'
 import {
   displayDate,
@@ -8,17 +10,15 @@ import {
   formatMonth,
   formatShortDate,
   formatWeekdayDate,
-  money,
-  moneyCompact,
-  moneyWhole,
   toMinorUnits,
 } from './format'
 
 // Validated with the dataviz palette checker against the white card surface.
-const CHART_COLOR = '#2e8b57'
+const CHART_COLOR = '#7f77dd'
 const MAX_DAILY_BARS = 62 // longer statements switch to monthly bars
 
-export function InsightsScreen({ summary }: { summary: StatementSummary }) {
+export function InsightsScreen({ summary, onCategory }: { summary: StatementSummary; onCategory: (category: string) => void }) {
+  const { money, moneyWhole } = useMoney()
   const spentAnything = toMinorUnits(summary.total_out) > 0n
   const topCategory = summary.spending_by_category[0]
   const topMerchant = summary.top_merchants[0]
@@ -35,7 +35,7 @@ export function InsightsScreen({ summary }: { summary: StatementSummary }) {
       </div>
 
       <section className="spend-hero" aria-label="Total spent">
-        <span className="net-label">You spent</span>
+        <div className="net-top"><span className="net-label">You spent</span><AmountToggle /></div>
         <strong className="net-value">{moneyWhole(summary.total_out)}</strong>
         <div className="spend-hero-stats">
           <div><span>Per day</span><strong>{moneyWhole(summary.average_daily_spend)}</strong></div>
@@ -62,7 +62,7 @@ export function InsightsScreen({ summary }: { summary: StatementSummary }) {
       )}
 
       <TrendCard summary={summary} />
-      <CategoryCard summary={summary} />
+      <CategoryCard summary={summary} onCategory={onCategory} />
 
       {summary.top_merchants.length > 0 && (
         <section className="card insight-card">
@@ -100,6 +100,7 @@ export function InsightsScreen({ summary }: { summary: StatementSummary }) {
 }
 
 function TrendCard({ summary }: { summary: StatementSummary }) {
+  const { money, moneyCompact } = useMoney()
   const monthly = summary.daily.length > MAX_DAILY_BARS
   const data = monthly
     ? summary.monthly.map((m) => ({ label: formatMonth(m.month), out: Number(m.money_out), raw: m.money_out }))
@@ -114,11 +115,11 @@ function TrendCard({ summary }: { summary: StatementSummary }) {
       <div className="chart" role="img" aria-label={`Bar chart of money spent ${monthly ? 'per month' : 'per day'}`}>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap={2}>
-            <CartesianGrid vertical={false} stroke="#eef1ed" />
-            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#dfe5de' }} tick={{ fontSize: 12, fill: '#66746b' }} interval="preserveStartEnd" minTickGap={24} />
-            <YAxis width={48} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#66746b' }} tickFormatter={moneyCompact} />
+            <CartesianGrid vertical={false} stroke="#efeff3" />
+            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#e2e2e8' }} tick={{ fontSize: 12, fill: '#5e5e66' }} interval="preserveStartEnd" minTickGap={24} />
+            <YAxis width={48} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5e5e66' }} tickFormatter={moneyCompact} />
             <Tooltip
-              cursor={{ fill: '#eaf4ec' }}
+              cursor={{ fill: '#eeedfe' }}
               content={({ active, payload }) => {
                 const point = payload?.[0]?.payload as (typeof data)[number] | undefined
                 if (!active || !point) return null
@@ -140,7 +141,8 @@ function TrendCard({ summary }: { summary: StatementSummary }) {
   )
 }
 
-function CategoryCard({ summary }: { summary: StatementSummary }) {
+function CategoryCard({ summary, onCategory }: { summary: StatementSummary; onCategory: (category: string) => void }) {
+  const { money } = useMoney()
   const categories = summary.spending_by_category
   if (categories.length === 0) return null
   const max = Math.max(...categories.map((c) => Number(c.amount)))
@@ -148,14 +150,17 @@ function CategoryCard({ summary }: { summary: StatementSummary }) {
   return (
     <section className="card insight-card">
       <h2>Spending by category</h2>
+      <p className="card-sub">Tap a category to see its payments</p>
       <ul className="bar-list">
         {categories.map((category) => (
           <li key={category.category}>
-            <div className="bar-label">
-              <span>{category.category}</span>
-              <span><b>{money(category.amount)}</b> · {category.share > 0 && category.share < 1 ? '<1' : Math.round(category.share)}%</span>
-            </div>
-            <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(2, (Number(category.amount) / max) * 100)}%` }} /></div>
+            <button className="bar-row" onClick={() => onCategory(category.category)}>
+              <span className="bar-label">
+                <span>{category.category}</span>
+                <span><b>{money(category.amount)}</b> · {category.share > 0 && category.share < 1 ? '<1' : Math.round(category.share)}%</span>
+              </span>
+              <span className="bar-track"><span className="bar-fill" style={{ width: `${Math.max(2, (Number(category.amount) / max) * 100)}%` }} /></span>
+            </button>
           </li>
         ))}
       </ul>
@@ -164,6 +169,7 @@ function CategoryCard({ summary }: { summary: StatementSummary }) {
 }
 
 function WeekdayCard({ summary }: { summary: StatementSummary }) {
+  const { money } = useMoney()
   const [selected, setSelected] = useState<string | null>(null)
   const values = summary.by_weekday.map((w) => Number(w.money_out))
   const max = Math.max(...values)

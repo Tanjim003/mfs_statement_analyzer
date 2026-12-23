@@ -1,25 +1,39 @@
 import axios from 'axios'
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  Banknote,
+  Bus,
   ChartNoAxesCombined,
+  ChevronDown,
   CircleCheck,
   Clock3,
   Eye,
   EyeOff,
   FileText,
+  HeartPulse,
   Home,
   Info,
+  Send,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingBasket,
+  Smartphone,
   Upload,
+  Utensils,
   Wallet,
+  X,
 } from 'lucide-react'
 import './App.css'
+import { AmountToggle } from './AmountToggle'
+import { AmountsContext, useMoney } from './amounts'
+import { CountUp } from './CountUp'
 import { ErrorBoundary } from './ErrorBoundary'
+import { matchesFilter, type Filter } from './filter'
 import posthog from './posthog'
-import { displayDate, formatMoney, money, toMinorUnits } from './format'
+import { displayDate, toMinorUnits } from './format'
 import type { AnalyzeResponse, StatementSummary, TransactionResponse } from './types'
 
 type Screen = 'Home' | 'Upload' | 'Activity' | 'Insights'
@@ -54,6 +68,18 @@ const SAFE_API_ERRORS = new Set([
   'No transactions were found in this PDF. Please upload a bKash statement.',
   'The server is busy analyzing other statements. Please try again in a moment.',
 ])
+
+// Icons for money going out. Anything not listed gets a plain arrow.
+const CATEGORY_ICONS: Record<string, typeof Home> = {
+  Food: Utensils,
+  Groceries: ShoppingBasket,
+  Transport: Bus,
+  Healthcare: HeartPulse,
+  Shopping: ShoppingBag,
+  Mobile: Smartphone,
+  Transfer: Send,
+  'Cash Withdrawal': Banknote,
+}
 
 /** Group consecutive transactions that share a date, keeping statement order. */
 function groupByDate(transactions: TransactionResponse[]) {
@@ -95,11 +121,19 @@ function App() {
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null)
   const [justAnalyzed, setJustAnalyzed] = useState(false)
   const [resetKey, setResetKey] = useState(0)
+  const [filter, setFilter] = useState<Filter>(null) // set on Home or Insights, used by Activity
+  const [amountsHidden, setAmountsHidden] = useState(false)
+  const amounts = useMemo(
+    () => ({ hidden: amountsHidden, toggle: () => setAmountsHidden((hidden) => !hidden) }),
+    [amountsHidden],
+  )
   const transactions = analysis?.transactions ?? null
 
-  function goTo(next: Screen) {
+  // The filter is never sent to analytics: it says something about the statement.
+  function goTo(next: Screen, nextFilter: Filter = null) {
     posthog.capture('screen_viewed', { screen: next, previous_screen: screen })
     setScreen(next)
+    setFilter(nextFilter)
     setJustAnalyzed(false)
     window.scrollTo({ top: 0 })
   }
@@ -111,6 +145,7 @@ function App() {
   }
 
   return (
+    <AmountsContext value={amounts}>
     <div className="app-shell">
       <header className="topbar">
         <button className="brand" onClick={() => goTo('Home')} aria-label={`${APP_NAME} home`}>
@@ -127,7 +162,7 @@ function App() {
             transactions={transactions}
             summary={analysis?.summary ?? null}
             onUpload={() => goTo('Upload')}
-            onActivity={() => goTo('Activity')}
+            onActivity={(next) => goTo('Activity', next)}
             onInsights={() => goTo('Insights')}
           />
         )}
@@ -135,6 +170,8 @@ function App() {
         {screen === 'Activity' && (
           <ActivityScreen
             transactions={transactions}
+            filter={filter}
+            onFilter={setFilter}
             banner={justAnalyzed && analysis ? (
               <div className="success-banner" role="status">
                 <CircleCheck size={22} />
@@ -146,7 +183,7 @@ function App() {
           />
         )}
         {screen === 'Insights' && (analysis
-          ? <LazyInsights summary={analysis.summary} />
+          ? <LazyInsights summary={analysis.summary} onCategory={(category) => goTo('Activity', { category })} />
           : <div className="page"><div className="page-title"><h1>Insights</h1></div><EmptyState text="Analyze a statement to see where your money goes, your top places and spending trends." onUpload={() => goTo('Upload')} /></div>)}
         </ErrorBoundary>
       </main>
@@ -165,6 +202,7 @@ function App() {
         ))}
       </nav>
     </div>
+    </AmountsContext>
   )
 }
 
@@ -178,9 +216,11 @@ function HomeScreen({
   transactions: TransactionResponse[] | null
   summary: StatementSummary | null
   onUpload: () => void
-  onActivity: () => void
+  onActivity: (filter: Filter) => void
   onInsights: () => void
 }) {
+  const { hidden, formatMoney, money } = useMoney()
+
   if (!transactions || !summary) {
     return (
       <div className="page">
@@ -202,50 +242,55 @@ function HomeScreen({
 
   const recent = transactions.slice(0, 5)
   const net = toMinorUnits(summary.net)
-  const topCategory = summary.spending_by_category[0]
+  const topCategories = summary.spending_by_category.slice(0, 3)
 
   return (
     <div className="page">
       <section className="net-card" aria-label="Balance and net cash flow">
-        {summary.closing_balance !== null ? (
-          <>
-            <span className="net-label">Balance at end of statement</span>
-            <strong className="net-value">{money(summary.closing_balance)}</strong>
-            <span className="net-meta">Net {net > 0n ? '+' : ''}{formatMoney(net)} · {transactions.length} transactions</span>
-          </>
-        ) : (
-          <>
-            <span className="net-label">Net for this statement</span>
-            <strong className="net-value">{formatMoney(net)}</strong>
-            <span className="net-meta">{transactions.length} transactions</span>
-          </>
-        )}
+        <div className="net-top">
+          <span className="net-label">{summary.closing_balance !== null ? 'Balance at end of statement' : 'Net for this statement'}</span>
+          <AmountToggle />
+        </div>
+        <strong className="net-value">
+          <CountUp value={summary.closing_balance !== null ? toMinorUnits(summary.closing_balance) : net} owner={summary} format={formatMoney} />
+        </strong>
+        <span className="net-meta">
+          {summary.closing_balance !== null && <>Net {net > 0n && !hidden ? '+' : ''}{formatMoney(net)} · </>}{transactions.length} transactions
+        </span>
       </section>
 
       <section className="stat-row" aria-label="Money in and out">
-        <div className="stat-card">
-          <span className="stat-label"><ArrowDownLeft size={18} className="in" /> Money in</span>
+        <button className="stat-card in" onClick={() => onActivity('in')}>
+          <span className="stat-label"><ArrowDownLeft size={18} /> Money in</span>
           <strong>{money(summary.total_in)}</strong>
-        </div>
-        <div className="stat-card">
-          <span className="stat-label"><ArrowUpRight size={18} className="out" /> Money out</span>
+          <span className="stat-note">See payments</span>
+        </button>
+        <button className="stat-card out" onClick={() => onActivity('out')}>
+          <span className="stat-label"><ArrowUpRight size={18} /> Money out</span>
           <strong>{money(summary.total_out)}</strong>
           <span className="stat-note">incl. fees</span>
-        </div>
+        </button>
       </section>
 
-      {topCategory && (
-        <button className="insight-teaser" onClick={onInsights}>
-          <ChartNoAxesCombined size={22} />
-          <span className="teaser-text"><span>Most spending: <b>{topCategory.category}</b> ({Math.round(topCategory.share)}%)</span><small>See all insights</small></span>
-          <ArrowRight size={18} />
-        </button>
+      {topCategories.length > 0 && (
+        <section className="where-card">
+          <div className="section-heading">
+            <h2>Where it went</h2>
+            <button className="text-action" onClick={onInsights}>See insights <ArrowRight size={16} /></button>
+          </div>
+          {topCategories.map(({ category, share }) => (
+            <button key={category} className="where-row" onClick={() => onActivity({ category })}>
+              <span className="where-label"><span>{category}</span><span>{share > 0 && share < 1 ? '<1' : Math.round(share)}%</span></span>
+              <span className="where-track"><span className="where-fill" style={{ width: `${Math.max(2, share)}%` }} /></span>
+            </button>
+          ))}
+        </section>
       )}
 
       <section>
         <div className="section-heading">
           <h2>Recent</h2>
-          <button className="text-action" onClick={onActivity}>See all <ArrowRight size={16} /></button>
+          <button className="text-action" onClick={() => onActivity(null)}>See all <ArrowRight size={16} /></button>
         </div>
         <ul className="txn-list">
           {recent.map((transaction, index) => (
@@ -254,7 +299,7 @@ function HomeScreen({
         </ul>
       </section>
 
-      <button className="secondary-button" onClick={onUpload}>
+      <button className="primary-button" onClick={onUpload}>
         <Upload size={18} /> Analyze another statement
       </button>
     </div>
@@ -262,31 +307,33 @@ function HomeScreen({
 }
 
 function TransactionRow({ transaction, showDate = false }: { transaction: TransactionResponse; showDate?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const { hidden, formatMoney, money } = useMoney()
   const amount = toMinorUnits(transaction.amount)
-  const fee = toMinorUnits(transaction.fee)
-  const balance = transaction.balance === null ? null : toMinorUnits(transaction.balance)
   const isIncome = amount > 0n
-  const Icon = isIncome ? ArrowDownLeft : ArrowUpRight
+  const Icon = isIncome ? ArrowDownLeft : CATEGORY_ICONS[transaction.category] ?? ArrowUpRight
   const title = transaction.description || transaction.transaction_type
-  const meta = [
-    showDate ? displayDate(transaction.date) : transaction.time,
-    transaction.category,
-    fee > 0n ? `Fee ${formatMoney(fee)}` : null,
-  ].filter(Boolean).join(' · ')
+  const sign = hidden ? '' : isIncome ? '+' : amount < 0n ? '−' : ''
 
   return (
     <li className="txn">
-      <span className={`txn-icon ${isIncome ? 'in' : 'out'}`} aria-hidden="true"><Icon size={18} /></span>
-      <div className="txn-main">
-        <span className="txn-title">{title}</span>
-        <span className="txn-meta">{meta}</span>
-      </div>
-      <div className="txn-side">
-        <span className={`txn-amount ${isIncome ? 'in' : ''}`}>
-          {isIncome ? '+' : amount < 0n ? '−' : ''}{formatMoney(amount < 0n ? -amount : amount)}
+      <button className="txn-row" onClick={() => setOpen((shown) => !shown)} aria-expanded={open}>
+        <span className={`txn-icon ${isIncome ? 'in' : 'out'}`} aria-hidden="true"><Icon size={18} /></span>
+        <span className="txn-main">
+          <span className={`txn-title ${open ? 'open' : ''}`}>{title}</span>
+          <span className="txn-meta">{showDate ? displayDate(transaction.date) : transaction.time} · {transaction.category}</span>
         </span>
-        {balance !== null && <span className="txn-balance">Bal {formatMoney(balance)}</span>}
-      </div>
+        <span className={`txn-amount ${isIncome ? 'in' : ''}`}>{sign}{formatMoney(amount < 0n ? -amount : amount)}</span>
+        <ChevronDown className="txn-chevron" size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <dl className="txn-details">
+          <dt>Type</dt><dd>{transaction.transaction_type}</dd>
+          <dt>When</dt><dd>{displayDate(transaction.date)}, {transaction.time}</dd>
+          <dt>Fee</dt><dd>{money(transaction.fee)}</dd>
+          {transaction.balance !== null && <><dt>Balance after</dt><dd>{money(transaction.balance)}</dd></>}
+        </dl>
+      )}
     </li>
   )
 }
@@ -415,9 +462,10 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
           onDrop={handleDrop}
           disabled={isSubmitting}
         >
-          <span className="drop-icon">{selectedFile ? <FileText size={24} /> : <Upload size={24} />}</span>
-          <strong>{selectedFile ? 'PDF selected' : 'Tap to choose a PDF'}</strong>
-          <span>{selectedFile ? 'Tap to choose a different file' : 'or drag it here'}</span>
+          <span className={`drop-icon ${isSubmitting ? 'reading' : ''}`}>{selectedFile ? <FileText size={24} /> : <Upload size={24} />}</span>
+          <strong role="status">{isSubmitting ? 'Reading your statement…' : selectedFile ? 'PDF selected' : 'Tap to choose a PDF'}</strong>
+          <span>{isSubmitting ? 'Keep this page open' : selectedFile ? 'Tap to choose a different file' : 'or drag it here'}</span>
+          {isSubmitting && <span className="progress" aria-hidden="true"><span /></span>}
         </button>
 
         <div className="field">
@@ -477,7 +525,13 @@ function UploadScreen({ onAnalyzed }: { onAnalyzed: (result: AnalyzeResponse) =>
   )
 }
 
-function ActivityScreen({ transactions, banner, onUpload }: { transactions: TransactionResponse[] | null; banner: ReactNode; onUpload: () => void }) {
+function ActivityScreen({ transactions, filter, onFilter, banner, onUpload }: {
+  transactions: TransactionResponse[] | null
+  filter: Filter
+  onFilter: (filter: Filter) => void
+  banner: ReactNode
+  onUpload: () => void
+}) {
   if (!transactions?.length) {
     return (
       <div className="page">
@@ -487,23 +541,46 @@ function ActivityScreen({ transactions, banner, onUpload }: { transactions: Tran
     )
   }
 
+  const shown = transactions.filter((transaction) => matchesFilter(transaction, filter))
+  const category = filter !== null && typeof filter === 'object' ? filter.category : null
+  const chips: { label: string; value: Filter }[] = [
+    { label: 'All', value: null },
+    { label: 'Money in', value: 'in' },
+    { label: 'Money out', value: 'out' },
+  ]
+
   return (
     <div className="page">
       {banner}
-      <div className="page-title">
-        <h1>Activity</h1>
-        <p>{transactions.length} transactions</p>
+      <div className="title-row">
+        <div className="page-title">
+          <h1>Activity</h1>
+          <p role="status">{filter === null ? '' : `${shown.length} of `}{transactions.length} transactions</p>
+        </div>
+        <AmountToggle />
       </div>
-      {groupByDate(transactions).map((group, groupIndex) => (
-        <section key={groupIndex} className="date-group">
-          <h2 className="date-heading">{displayDate(group.date)}</h2>
-          <ul className="txn-list">
-            {group.items.map((transaction, index) => (
-              <TransactionRow key={index} transaction={transaction} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className="chips" role="group" aria-label="Filter transactions">
+        {chips.map(({ label, value }) => (
+          <button key={label} className="chip" aria-pressed={filter === value} onClick={() => onFilter(value)}>{label}</button>
+        ))}
+        {category && (
+          <button className="chip" aria-pressed="true" aria-label={`${category}, clear filter`} onClick={() => onFilter(null)}>{category} <X size={16} /></button>
+        )}
+      </div>
+      {/* The key restarts the list for each filter, so no row stays open by accident. */}
+      <div className="date-groups" key={category ?? String(filter)}>
+        {shown.length === 0 && <p className="loading">No transactions to show here.</p>}
+        {groupByDate(shown).map((group, groupIndex) => (
+          <section key={groupIndex} className="date-group">
+            <h2 className="date-heading">{displayDate(group.date)}</h2>
+            <ul className="txn-list">
+              {group.items.map((transaction, index) => (
+                <TransactionRow key={index} transaction={transaction} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   )
 }
@@ -513,7 +590,7 @@ function ActivityScreen({ transactions, banner, onUpload }: { transactions: Tran
  * out of the initial download. If loading fails (flaky mobile network, or the
  * dev server re-bundling) we show a retry button instead of a blank page.
  */
-function LazyInsights({ summary }: { summary: StatementSummary }) {
+function LazyInsights({ summary, onCategory }: { summary: StatementSummary; onCategory: (category: string) => void }) {
   const [module, setModule] = useState<InsightsModule | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -526,7 +603,7 @@ function LazyInsights({ summary }: { summary: StatementSummary }) {
     return () => { active = false }
   }, [attempt])
 
-  if (module) return <module.InsightsScreen summary={summary} />
+  if (module) return <module.InsightsScreen summary={summary} onCategory={onCategory} />
   if (failed) {
     return (
       <div className="card empty-card" role="alert">

@@ -4,28 +4,38 @@
   font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.4;
-  color: #1d2c25;
-  background: #f7f8f5;
+  color: #26262b;
+  background: #fcfcfd;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
-  --text: #1d2c25;
-  --muted: #66746b;
-  --green: #164d39;
-  --deep-green: #123e30;
-  --green-text: #2f7250;
-  --green-soft: #eaf4ec;
-  --orange: #b0683f;
-  --orange-soft: #fbf0e9;
-  --border: #e3e8e2;
-  --divider: #eef1ed;
+  --text: #26262b;
+  --muted: #5e5e66;
+  --border: #ebebf0;
+  --divider: #f1f1f5;
+  /* Main colour: logo, buttons, links, active tab */
+  --brand: #2c2c2c;
+  --brand-strong: #161616;
+  --brand-soft: #efeff1;
+  /* Green only ever means money in (or success), peach means money out */
+  --in: #3b6d11;
+  --in-strong: #173404;
+  --in-soft: #eaf3de;
+  --out: #993c1d;
+  --out-strong: #4a1b0c;
+  --out-soft: #faece7;
+  /* Lavender: insights and charts */
+  --insight: #534ab7;
+  --insight-strong: #26215c;
+  --insight-soft: #eeedfe;
+  --insight-fill: #7f77dd;
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 button, a { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #91c7a8; outline-offset: 2px; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--insight-fill); outline-offset: 2px; }

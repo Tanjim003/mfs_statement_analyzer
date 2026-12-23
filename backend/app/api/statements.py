@@ -19,6 +19,7 @@ from app.parser.pdf_parser import (
 )
 from app.parser.table_parser import parse_table
 from app.parser.transaction_parser import parse_transaction, split_transactions
+from app.services.balance_check import check_balances
 from app.services.categorizations_service import categorize_transaction
 from app.services.insights import build_summary
 from app.services.sanitizer import sanitize_description
@@ -123,6 +124,8 @@ def _analyze_pdf(file_bytes: bytes, password: str | None) -> AnalyzeResponse:
         raise HTTPException(status_code=422, detail=NO_TRANSACTIONS_MESSAGE)
 
     public_transactions = [_to_response(transaction) for transaction in transactions]
+    for transaction, result in zip(public_transactions, check_balances(public_transactions)):
+        transaction.balance_check = result
     return AnalyzeResponse(
         transactions=public_transactions,
         summary=build_summary(public_transactions),

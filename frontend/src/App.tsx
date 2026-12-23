@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   ShoppingBasket,
   Smartphone,
+  TriangleAlert,
   Upload,
   Utensils,
   Wallet,
@@ -259,6 +260,8 @@ function HomeScreen({
         </span>
       </section>
 
+      <BalanceNotice transactions={transactions} onReview={() => onActivity('review')} />
+
       <section className="stat-row" aria-label="Money in and out">
         <button className="stat-card in" onClick={() => onActivity('in')}>
           <span className="stat-label"><ArrowDownLeft size={18} /> Money in</span>
@@ -306,6 +309,27 @@ function HomeScreen({
   )
 }
 
+/** Says whether the numbers we read add up with the balances printed on the statement. */
+function BalanceNotice({ transactions, onReview }: { transactions: TransactionResponse[]; onReview: () => void }) {
+  const wrong = transactions.filter((transaction) => transaction.balance_check === 'mismatch').length
+  if (wrong > 0) {
+    return (
+      <div className="balance-notice warn">
+        <TriangleAlert size={20} />
+        <span>{wrong} {wrong === 1 ? "transaction doesn't" : "transactions don't"} add up with the statement's balance. We may have misread {wrong === 1 ? 'it' : 'them'}.</span>
+        <button onClick={onReview}>Show</button>
+      </div>
+    )
+  }
+  const checked = transactions.some((transaction) => transaction.balance_check === 'ok')
+  return (
+    <p className="balance-notice">
+      {checked ? <CircleCheck size={18} /> : <Info size={18} />}
+      {checked ? "Adds up with the statement's balance" : "Couldn't be checked against the statement's balance"}
+    </p>
+  )
+}
+
 function TransactionRow({ transaction, showDate = false }: { transaction: TransactionResponse; showDate?: boolean }) {
   const [open, setOpen] = useState(false)
   const { hidden, formatMoney, money } = useMoney()
@@ -322,6 +346,7 @@ function TransactionRow({ transaction, showDate = false }: { transaction: Transa
         <span className="txn-main">
           <span className={`txn-title ${open ? 'open' : ''}`}>{title}</span>
           <span className="txn-meta">{showDate ? displayDate(transaction.date) : transaction.time} · {transaction.category}</span>
+          {transaction.balance_check === 'mismatch' && <span className="txn-flag"><TriangleAlert size={13} /> Check this one</span>}
         </span>
         <span className={`txn-amount ${isIncome ? 'in' : ''}`}>{sign}{formatMoney(amount < 0n ? -amount : amount)}</span>
         <ChevronDown className="txn-chevron" size={16} aria-hidden="true" />
@@ -559,10 +584,14 @@ function ActivityScreen({ transactions, filter, onFilter, banner, onUpload }: {
         </div>
         <AmountToggle />
       </div>
+      {filter !== 'review' && <BalanceNotice transactions={transactions} onReview={() => onFilter('review')} />}
       <div className="chips" role="group" aria-label="Filter transactions">
         {chips.map(({ label, value }) => (
           <button key={label} className="chip" aria-pressed={filter === value} onClick={() => onFilter(value)}>{label}</button>
         ))}
+        {filter === 'review' && (
+          <button className="chip" aria-pressed="true" aria-label="To check, clear filter" onClick={() => onFilter(null)}>To check <X size={16} /></button>
+        )}
         {category && (
           <button className="chip" aria-pressed="true" aria-label={`${category}, clear filter`} onClick={() => onFilter(null)}>{category} <X size={16} /></button>
         )}

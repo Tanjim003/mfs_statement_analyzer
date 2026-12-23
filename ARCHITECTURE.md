@@ -75,6 +75,7 @@ a non-root user. Render builds it from the `Dockerfile` and deploys `main` only 
 ## Known limitations
 
 - Only bKash statements are supported, and only some transaction types are mapped.
-- Keyword categorization uses substring matches (e.g. "bus" in "business").
+- Categories come from a hand-kept list of businesses and words, so unknown or unusually
+  spelled names end up in "Other".
 - Dates are returned as the statement's strings (`05-May-24`), not normalized.
 - The free host sleeps when idle, so the first request can take up to a minute.

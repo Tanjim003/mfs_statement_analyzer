@@ -57,7 +57,7 @@ CI runs the same checks on every pull request. A PR can only be merged when they
 ## Good first contributions
 
 - Map more bKash transaction types (Add Money, Pay Bill, Bank Transfer…) with synthetic tests
-- Fix keyword categorization matching inside words (`"bus"` in `"business"`)
+- Add a missing business to `KNOWN_BUSINESSES` in `backend/app/services/categorizations_service.py`
 - Normalize dates to ISO format
 - Frontend tests
 

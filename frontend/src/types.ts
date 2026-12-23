@@ -10,6 +10,8 @@ export type TransactionResponse = {
   amount: string
   fee: string
   balance: string | null
+  /** Does this row add up with the statement's running balance? mismatch = maybe misread */
+  balance_check: 'ok' | 'mismatch' | 'unchecked'
 }
 
 export type CategoryTotal = { category: string; amount: string; share: number; count: number }

@@ -27,6 +27,10 @@
   --out: #993c1d;
   --out-strong: #4a1b0c;
   --out-soft: #faece7;
+  /* Amber: something to double-check */
+  --warn: #854f0b;
+  --warn-strong: #412402;
+  --warn-soft: #faeeda;
   /* Lavender: insights and charts */
   --insight: #534ab7;
   --insight-strong: #26215c;

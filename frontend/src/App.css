@@ -603,3 +603,12 @@ h2 { font-size: 18px; font-weight: 700; }
   .brand { font-size: 18px; }
   .privacy-pill { font-size: 0; gap: 0; }
 }
+
+/* ---------- Balance check ---------- */
+.balance-notice { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 14px; color: var(--muted); }
+.balance-notice svg { flex: none; }
+.balance-notice.warn { gap: 12px; padding: 10px 14px; line-height: 1.45; color: var(--warn-strong); background: var(--warn-soft); border-radius: 18px; }
+.balance-notice.warn svg { color: var(--warn); }
+.balance-notice.warn span { flex: 1; }
+.balance-notice.warn button { flex: none; min-height: 44px; padding: 0 14px; font-weight: 700; color: var(--warn); background: white; border: 0; border-radius: 14px; }
+.txn-flag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--warn); }

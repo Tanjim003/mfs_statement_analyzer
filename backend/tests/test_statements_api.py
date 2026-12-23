@@ -14,7 +14,7 @@ URL = "/api/v1/statements/analyze"
 PASSWORD = "Syn-Pass-9431"
 EXPECTED_FIELDS = {
     "date", "time", "transaction_type", "description",
-    "category", "amount", "fee", "balance",
+    "category", "amount", "fee", "balance", "balance_check",
 }
 
 
@@ -40,6 +40,7 @@ def test_valid_statement_returns_minimized_transactions(client: TestClient) -> N
         "date": "05-May-24", "time": "10:15 am", "transaction_type": "Send Money",
         "description": "", "category": "Transfer",
         "amount": "-500.00", "fee": "0", "balance": "1500.00",
+        "balance_check": "unchecked",  # first row: nothing before it to compare with
     }
     assert payment["description"] == "Shwapno Supermarket"
     assert payment["category"] == "Groceries"

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,6 +25,10 @@ class Transaction(BaseModel):
     category: str = "Uncategorized"
 
 
+# "unchecked" = there was no earlier balance to compare with (e.g. the first row).
+BalanceCheck = Literal["ok", "mismatch", "unchecked"]
+
+
 class TransactionResponse(BaseModel):
     """Public, minimized view of one transaction (like a response DTO)."""
 
@@ -39,6 +44,11 @@ class TransactionResponse(BaseModel):
     fee: Decimal = Field(description="Charge/fee for this transaction (0 if none)")
     balance: Decimal | None = Field(
         description="Account balance after this transaction; null if the statement row had none"
+    )
+    balance_check: BalanceCheck = Field(
+        default="unchecked",
+        description="Whether this row adds up with the statement's running balance; "
+        "mismatch = it may have been misread",
     )
 
 

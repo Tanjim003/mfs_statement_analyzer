@@ -2,6 +2,6 @@
 # not import it, so these are NOT installed in the Docker image: they made the
 # image 800 MB instead of 316 MB. Install for ML work:
 #   pip install -r requirements.txt -r requirements-ml.txt
-scikit-learn==1.9.1
-pandas==3.0.5
+scikit-learn==1.10.0
+pandas==3.1.2
 joblib==1.6.0
